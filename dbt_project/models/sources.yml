@@ -1,0 +1,18 @@
+version: 2
+
+sources:
+  - name: raw
+    description: "Bronze layer — raw data ingested from CoinGecko API"
+    schema: raw
+    tables:
+      - name: markets
+        description: "Raw cryptocurrency market data, one row per coin per extraction date"
+        columns:
+          - name: id
+            description: "CoinGecko coin identifier (e.g. 'bitcoin')"
+            tests:
+              - not_null
+          - name: _extracted_date
+            description: "Date the data was extracted (YYYY-MM-DD)"
+            tests:
+              - not_null

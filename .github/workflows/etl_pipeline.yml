@@ -1,0 +1,100 @@
+name: ETL Pipeline — Crypto Market Data
+
+on:
+  schedule:
+    # Run daily at 06:00 UTC
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+    inputs:
+      run_date:
+        description: 'Override extraction date (YYYY-MM-DD). Leave empty for today.'
+        required: false
+        type: string
+
+env:
+  PYTHON_VERSION: '3.11'
+  MOTHERDUCK_TOKEN: ${{ secrets.MOTHERDUCK_TOKEN }}
+
+jobs:
+  etl:
+    name: Extract → Load → Transform
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      # ─── Setup ──────────────────────────────────────────────────────
+      - name: ⬇️ Checkout repository
+        uses: actions/checkout@v4
+
+      - name: 🐍 Set up Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+
+      - name: 📦 Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: 📅 Determine run date
+        id: date
+        run: |
+          if [ -n "${{ github.event.inputs.run_date }}" ]; then
+            echo "RUN_DATE=${{ github.event.inputs.run_date }}" >> "$GITHUB_ENV"
+          else
+            echo "RUN_DATE=$(date -u +%Y-%m-%d)" >> "$GITHUB_ENV"
+          fi
+          echo "Run date: $RUN_DATE"
+
+      # ─── Extract (Bronze) ──────────────────────────────────────────
+      - name: 🔄 Extract data from CoinGecko API
+        run: python scripts/extract.py
+        env:
+          RUN_DATE: ${{ env.RUN_DATE }}
+
+      - name: 📊 Verify bronze parquet exists
+        run: |
+          FILE="data/bronze/markets_${RUN_DATE}.parquet"
+          if [ ! -f "$FILE" ]; then
+            echo "::error::Bronze file not found: $FILE"
+            exit 1
+          fi
+          echo "✅ Bronze file: $FILE ($(du -h "$FILE" | cut -f1))"
+
+      # ─── Load (Bronze → MotherDuck) ────────────────────────────────
+      - name: ⬆️ Load bronze data into MotherDuck
+        run: python scripts/load_bronze.py
+        env:
+          RUN_DATE: ${{ env.RUN_DATE }}
+          MOTHERDUCK_TOKEN: ${{ secrets.MOTHERDUCK_TOKEN }}
+
+      # ─── Transform (Silver + Gold via dbt) ─────────────────────────
+      - name: 🔧 dbt deps
+        run: dbt deps
+        working-directory: dbt_project
+        env:
+          MOTHERDUCK_TOKEN: ${{ secrets.MOTHERDUCK_TOKEN }}
+
+      - name: 🏗️ dbt run (Silver + Gold)
+        run: dbt run --profiles-dir .
+        working-directory: dbt_project
+        env:
+          MOTHERDUCK_TOKEN: ${{ secrets.MOTHERDUCK_TOKEN }}
+
+      - name: ✅ dbt test
+        run: dbt test --profiles-dir .
+        working-directory: dbt_project
+        env:
+          MOTHERDUCK_TOKEN: ${{ secrets.MOTHERDUCK_TOKEN }}
+
+      # ─── Summary ───────────────────────────────────────────────────
+      - name: 📝 Pipeline summary
+        if: always()
+        run: |
+          echo "## 🚀 ETL Pipeline Run Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| Property | Value |" >> $GITHUB_STEP_SUMMARY
+          echo "|----------|-------|" >> $GITHUB_STEP_SUMMARY
+          echo "| **Run Date** | \`${RUN_DATE}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Trigger** | \`${{ github.event_name }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Status** | \`${{ job.status }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Runner** | \`${{ runner.os }}\` |" >> $GITHUB_STEP_SUMMARY

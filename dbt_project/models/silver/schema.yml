@@ -1,0 +1,29 @@
+version: 2
+
+models:
+  - name: stg_crypto_prices
+    description: >
+      Silver layer — cleaned and standardized cryptocurrency price data.
+      Deduplicated by coin_id + extracted_date, with proper type casts
+      and business-friendly column names.
+    columns:
+      - name: coin_id
+        description: "CoinGecko coin identifier"
+        tests:
+          - not_null
+      - name: symbol
+        description: "Uppercase ticker symbol (e.g. BTC, ETH)"
+        tests:
+          - not_null
+      - name: coin_name
+        description: "Human-readable coin name"
+        tests:
+          - not_null
+      - name: current_price_usd
+        description: "Current price in USD"
+      - name: market_cap_usd
+        description: "Total market capitalization in USD"
+      - name: extracted_date
+        description: "Date the data was extracted"
+        tests:
+          - not_null

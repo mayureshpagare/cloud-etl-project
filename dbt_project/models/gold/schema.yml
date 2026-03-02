@@ -1,0 +1,45 @@
+version: 2
+
+models:
+  - name: daily_market_summary
+    description: >
+      Gold layer — daily aggregate snapshot of the entire cryptocurrency market.
+      One row per extraction date with totals, averages, and the top coin.
+    columns:
+      - name: report_date
+        description: "Date of the market snapshot"
+        tests:
+          - not_null
+          - unique
+      - name: total_coins
+        description: "Number of distinct coins tracked that day"
+      - name: total_market_cap_usd
+        description: "Sum of all coins' market caps (USD)"
+      - name: total_volume_usd
+        description: "Sum of all coins' 24h trading volume (USD)"
+      - name: avg_price_change_pct_24h
+        description: "Average 24h price change across all coins"
+      - name: top_coin_by_market_cap
+        description: "Name of the #1 coin by market cap"
+
+  - name: top_movers
+    description: >
+      Gold layer — top 10 daily gainers and top 10 daily losers
+      ranked by 24-hour price change percentage.
+    columns:
+      - name: report_date
+        description: "Date of the snapshot"
+        tests:
+          - not_null
+      - name: coin_id
+        description: "CoinGecko coin identifier"
+        tests:
+          - not_null
+      - name: mover_rank
+        description: "Rank within the gainer/loser category (1 = most extreme)"
+      - name: mover_category
+        description: "'gainer' or 'loser'"
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['gainer', 'loser']

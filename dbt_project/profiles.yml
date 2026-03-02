@@ -1,0 +1,13 @@
+crypto_pipeline:
+  target: prod
+  outputs:
+    prod:
+      type: duckdb
+      path: "md:etl_pipeline?motherduck_token={{ env_var('MOTHERDUCK_TOKEN') }}"
+      threads: 4
+
+    # Local development target (no MotherDuck required)
+    dev:
+      type: duckdb
+      path: "{{ env_var('DBT_LOCAL_DB_PATH', 'dev.duckdb') }}"
+      threads: 4
